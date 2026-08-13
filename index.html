@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Dominion III</title>
+<style>
+  :root{
+    --bg:#0a0f18; --panel:#111a27; --panel2:#16212f; --line:#22303f;
+    --ink:#e6edf5; --dim:#8ea0b5; --faint:#5b6c80;
+    --ocean:#0d1622; --neutral:#4a5766;
+    --p0:#38bdf8; --p1:#f0524a; --p2:#f5a524; --p3:#31c48d; --p4:#a78bfa;
+    --warn:#f0524a; --good:#31c48d;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--ink);font-family:var(--sans);
+    font-size:13px;overflow:hidden;-webkit-font-smoothing:antialiased;
+  }
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  /* ---------- layout ---------- */
+  #app{display:flex;flex-direction:column;height:100vh}
+  header{
+    display:flex;align-items:center;gap:18px;padding:8px 14px;
+    background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 auto;
+  }
+  .brand{font-weight:700;letter-spacing:.14em;font-size:12px;text-transform:uppercase}
+  .brand small{display:block;letter-spacing:.04em;font-size:9px;color:var(--faint);font-weight:400;text-transform:none}
+  .stat{display:flex;flex-direction:column;line-height:1.2}
+  .stat b{font-family:var(--mono);font-size:15px;font-variant-numeric:tabular-nums}
+  .stat span{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+  .pips{display:flex;gap:4px;align-items:center}
+  .pip{width:11px;height:11px;border-radius:2px;background:var(--line);border:1px solid var(--faint)}
+  .pip.on{background:var(--p0);border-color:var(--p0)}
+  .spacer{flex:1}
+  button{
+    font-family:inherit;font-size:12px;color:var(--ink);background:var(--panel2);
+    border:1px solid var(--line);border-radius:4px;padding:6px 11px;cursor:pointer;
+  }
+  button:hover:not(:disabled){background:#1e2c3d;border-color:#31445a}
+  button:disabled{opacity:.32;cursor:not-allowed}
+  button.primary{background:var(--p0);border-color:var(--p0);color:#04121c;font-weight:600}
+  button.primary:hover:not(:disabled){background:#5fcbfa}
+  button.danger{border-color:#5c2a28;color:#f5867f}
+
+  main{display:flex;flex:1;min-height:0}
+  #mapwrap{flex:1;position:relative;min-width:0;background:var(--ocean)}
+  svg{width:100%;height:100%;display:block}
+  aside{
+    width:290px;flex:0 0 290px;background:var(--panel);border-left:1px solid var(--line);
+    display:flex;flex-direction:column;min-height:0;overflow-y:auto;
+  }
+  aside::-webkit-scrollbar{width:6px}
+  aside::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+
+  /* ---------- map ---------- */
+  .terr{cursor:pointer;stroke:#0a0f18;stroke-width:1.2;transition:filter .12s}
+  .terr:hover{filter:brightness(1.35)}
+  .terr.sel{stroke:#fff;stroke-width:2.2}
+  .terr.target{stroke:#fff;stroke-width:1.8;stroke-dasharray:4 3;filter:brightness(1.3)}
+  .terr.dim{opacity:.35}
+  .lbl{font-family:var(--mono);font-size:9.5px;fill:#fff;text-anchor:middle;pointer-events:none;
+       paint-order:stroke;stroke:#0a0f18;stroke-width:2.6px;stroke-linejoin:round}
+  .cnt{font-family:var(--mono);font-size:11px;font-weight:700;fill:#fff;text-anchor:middle;
+       pointer-events:none;paint-order:stroke;stroke:#0a0f18;stroke-width:3px}
+  .link{stroke:#1b2a3a;stroke-width:1;fill:none;stroke-dasharray:2 4}
+
+  #mode{
+    position:absolute;left:50%;top:10px;transform:translateX(-50%);
+    background:rgba(17,26,39,.95);border:1px solid var(--p0);border-radius:4px;
+    padding:6px 14px;font-size:11px;letter-spacing:.05em;display:none;
+  }
+  #mode.on{display:block}
+  #mode kbd{font-family:var(--mono);color:var(--faint);margin-left:8px}
+
+  /* ---------- side panel ---------- */
+  .sec{border-bottom:1px solid var(--line);padding:10px 12px}
+  .sec h3{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-bottom:8px}
+  .tname{font-size:15px;font-weight:600;display:flex;align-items:center;gap:7px;margin-bottom:2px}
+  .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  .sub{font-size:10px;color:var(--dim);margin-bottom:9px}
+  .rows{display:flex;flex-direction:column;gap:5px}
+  .row{display:flex;justify-content:space-between;align-items:center;font-size:11px}
+  .row span{color:var(--dim)}
+  .bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:3px}
+  .bar i{display:block;height:100%;border-radius:2px}
+  /* ---- toggle switch action rail ---- */
+  .acts{display:flex;flex-direction:column;gap:1px}
+  .arow{display:flex;align-items:center;gap:9px;padding:5px 4px;cursor:pointer;
+        border-radius:4px;user-select:none;transition:background .12s}
+  .arow:hover:not(.off){background:var(--panel2)}
+  .arow .nm{flex:1;font-size:12px;line-height:1.15}
+  .arow .nm i{display:block;font-style:normal;font-size:9px;color:var(--faint)}
+  .arow .pr{font-family:var(--mono);font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .sw{width:32px;height:18px;border-radius:9px;background:var(--line);position:relative;
+      flex:0 0 auto;transition:background .14s;border:1px solid #2c3c50}
+  .sw::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
+             background:var(--faint);transition:left .14s,background .14s}
+  .arow.on .sw{background:var(--p0);border-color:var(--p0)}
+  .arow.on .sw::after{left:16px;background:#04121c}
+  .arow.on .nm{color:var(--p0);font-weight:600}
+  .arow.on .pr{color:var(--p0)}
+  .arow.off{opacity:.3;cursor:not-allowed}
+  .arow.locked .pr{color:var(--faint);font-size:9px}
+  #log{flex:1 1 0;overflow-y:auto;padding:8px 12px;font-size:11px;line-height:1.5;min-height:100px}
+  #log div{padding:2px 0;border-bottom:1px solid rgba(34,48,63,.5);color:var(--dim)}
+  #log div b{color:var(--ink);font-weight:600}
+  #log::-webkit-scrollbar{width:6px}
+  #log::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+
+  .tech{display:flex;flex-direction:column;gap:6px}
+  .tk{display:flex;align-items:center;gap:8px;font-size:11px}
+  .tk .nm{flex:1}
+  .tk .lv{display:flex;gap:3px}
+  .tk .lv i{width:14px;height:5px;background:var(--line);border-radius:1px}
+  .tk .lv i.on{background:var(--p0)}
+  .tk button{padding:3px 7px;font-size:10px;font-family:var(--mono)}
+
+  /* ---------- players strip ---------- */
+  #players{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .pl{display:flex;align-items:center;gap:5px;font-size:10px;padding:3px 7px;
+      border:1px solid var(--line);border-radius:3px;background:var(--panel2)}
+  .pl.turn{border-color:currentColor}
+  .pl.dead{opacity:.3;text-decoration:line-through}
+  .pl .num{font-size:11px}
+
+  /* ---------- overlays ---------- */
+  .ov{position:fixed;inset:0;background:rgba(5,9,15,.86);display:flex;align-items:center;
+      justify-content:center;z-index:50;backdrop-filter:blur(3px)}
+  .ov.hide{display:none}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;
+        padding:24px;width:min(520px,92vw);max-height:88vh;overflow-y:auto}
+  .card h1{font-size:22px;letter-spacing:.1em;margin-bottom:4px}
+  .card h2{font-size:15px;margin-bottom:12px}
+  .card p{color:var(--dim);font-size:12px;line-height:1.6;margin-bottom:14px}
+  .opt{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  .opt button.on{background:var(--p0);border-color:var(--p0);color:#04121c;font-weight:600}
+  .lbl2{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-bottom:6px}
+  .battle{font-family:var(--mono);font-size:12px;line-height:1.7;
+          background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:12px;margin-bottom:14px}
+  .vs{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-family:var(--mono)}
+  .vs div{text-align:center;flex:1}
+  .vs .big{font-size:30px;font-weight:700;line-height:1}
+  .vs .mid{flex:0 0 44px;color:var(--faint);font-size:11px}
+  table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:14px}
+  td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--faint);font-size:9px;letter-spacing:.1em;text-transform:uppercase;font-weight:400}
+  td.n{font-family:var(--mono);text-align:right}
+  .hint{font-size:10px;color:var(--faint);line-height:1.5}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">World Dominion III<small>spiritual successor to World Domination 2 (2007)</small></div>
+    <div class="stat"><b class="num" id="hTurn">1</b><span>Turn</span></div>
+    <div class="stat"><span>Actions</span><div class="pips" id="hPips"></div></div>
+    <div class="stat"><b class="num" id="hCred">0</b><span>Credits</span></div>
+    <div class="stat"><b class="num" id="hInc">0</b><span>Income /turn</span></div>
+    <div class="stat"><b class="num" id="hTerr">0</b><span>Territories</span></div>
+    <div class="spacer"></div>
+    <button id="bRel">Relations</button>
+    <button id="bHelp">Rules</button>
+    <button id="bEnd" class="primary">End turn</button>
+  </header>
+  <main>
+    <div id="mapwrap">
+      <svg id="map" viewBox="0 0 1000 540" preserveAspectRatio="xMidYMid meet"></svg>
+      <div id="mode"><span id="modeTxt"></span><kbd>ESC to cancel</kbd></div>
+    </div>
+    <aside>
+      <div id="players"></div>
+      <div class="sec" id="pInfo"></div>
+      <div class="sec"><h3>Actions</h3><div class="acts" id="pActs"></div></div>
+      <div class="sec"><h3>Research</h3><div class="tech" id="pTech"></div></div>
+      <div id="log"></div>
+    </aside>
+  </main>
+</div>
+
+<div class="ov" id="ovSetup">
+  <div class="card">
+    <h1>WORLD DOMINION III</h1>
+    <p>Two actions a turn. Take the world by force, by money, by lies, by alliance, or by stealing what your rivals know. Control <b><span id="winN">20</span> of 33</b> territories to win.</p>
+    <div class="lbl2">Opponents</div>
+    <div class="opt" id="optAI"></div>
+    <div class="lbl2">Difficulty</div>
+    <div class="opt" id="optDiff"></div>
+    <button class="primary" id="bStart" style="width:100%;padding:11px">Begin campaign</button>
+  </div>
+</div>
+
+<div class="ov hide" id="ovBattle"><div class="card" id="battleCard"></div></div>
+<div class="ov hide" id="ovRel"><div class="card" id="relCard"></div></div>
+<div class="ov hide" id="ovEnd"><div class="card" id="endCard"></div></div>
+<div class="ov hide" id="ovHelp"><div class="card" id="helpCard"></div></div>
+
+<script>
+/* ============================ MAP DATA ============================ */
+const W=1000,H=540;
+const px=(lon,lat)=>[(lon+180)/360*W,(85-lat)/145*H];
+
+const CONTS={
+  na:{name:'North America',bonus:5,color:'#2b3a4d'},
+  sa:{name:'South America',bonus:3,color:'#2b3a4d'},
+  eu:{name:'Europe',bonus:5,color:'#2b3a4d'},
+  af:{name:'Africa',bonus:4,color:'#2b3a4d'},
+  as:{name:'Asia',bonus:7,color:'#2b3a4d'},
+  oc:{name:'Oceania',bonus:2,color:'#2b3a4d'}
+};
+
+const TERR=[
+ {id:'ala',n:'Alaska',c:'na',v:1,p:[[-168,72],[-140,72],[-140,60],[-166,58]]},
+ {id:'nwt',n:'NW Territory',c:'na',v:1,p:[[-140,73],[-100,73],[-100,52],[-140,52]]},
+ {id:'grn',n:'Greenland',c:'na',v:1,p:[[-58,83],[-20,82],[-18,64],[-45,60],[-56,68]]},
+ {id:'que',n:'E Canada',c:'na',v:2,p:[[-100,73],[-58,72],[-56,50],[-100,50]]},
+ {id:'wus',n:'Western US',c:'na',v:5,p:[[-126,52],[-100,52],[-100,30],[-118,32]]},
+ {id:'eus',n:'Eastern US',c:'na',v:5,p:[[-100,50],[-68,47],[-79,27],[-100,30]]},
+ {id:'cam',n:'C. America',c:'na',v:2,p:[[-118,30],[-84,29],[-77,8],[-101,15]]},
+
+ {id:'ven',n:'Venezuela',c:'sa',v:2,p:[[-79,12],[-58,10],[-58,-5],[-79,-2]]},
+ {id:'bra',n:'Brazil',c:'sa',v:4,p:[[-58,5],[-34,-6],[-42,-24],[-58,-22]]},
+ {id:'per',n:'Peru',c:'sa',v:2,p:[[-79,-2],[-58,-5],[-58,-22],[-73,-22]]},
+ {id:'arg',n:'Argentina',c:'sa',v:3,p:[[-73,-22],[-53,-24],[-66,-53],[-75,-44]]},
+
+ {id:'ice',n:'Iceland',c:'eu',v:1,p:[[-25,67],[-13,67],[-13,62],[-25,62]]},
+ {id:'sca',n:'Scandinavia',c:'eu',v:3,p:[[4,71],[32,70],[30,56],[8,55]]},
+ {id:'bri',n:'Britain',c:'eu',v:4,p:[[-11,60],[2,60],[2,49],[-11,49]]},
+ {id:'weu',n:'Western Eu.',c:'eu',v:5,p:[[-10,48],[5,50],[5,36],[-10,36]]},
+ {id:'ceu',n:'Central Eu.',c:'eu',v:4,p:[[6,54],[30,54],[28,40],[7,41]]},
+ {id:'rus',n:'Russia',c:'eu',v:4,p:[[30,70],[60,68],[58,45],[30,45]]},
+
+ {id:'naf',n:'North Africa',c:'af',v:2,p:[[-17,32],[21,32],[19,13],[-16,12]]},
+ {id:'egy',n:'Egypt & Levant',c:'af',v:2,p:[[23,33],[38,32],[38,17],[22,16]]},
+ {id:'con',n:'Congo',c:'af',v:2,p:[[8,10],[27,8],[25,-12],[10,-8]]},
+ {id:'eaf',n:'East Africa',c:'af',v:2,p:[[29,15],[44,12],[41,-10],[27,-8]]},
+ {id:'saf',n:'South Africa',c:'af',v:3,p:[[12,-14],[35,-12],[30,-35],[16,-34]]},
+
+ {id:'mea',n:'Middle East',c:'as',v:4,p:[[39,40],[60,42],[58,14],[39,14]]},
+ {id:'ind',n:'India',c:'as',v:4,p:[[66,36],[89,30],[86,7],[70,8]]},
+ {id:'cas',n:'Central Asia',c:'as',v:2,p:[[60,50],[100,50],[100,36],[60,38]]},
+ {id:'chn',n:'China',c:'as',v:5,p:[[90,45],[122,42],[119,22],[92,22]]},
+ {id:'sib',n:'Siberia',c:'as',v:2,p:[[60,71],[100,71],[100,52],[60,52]]},
+ {id:'fea',n:'Far East',c:'as',v:2,p:[[100,70],[147,68],[141,46],[100,50]]},
+ {id:'jpn',n:'Japan',c:'as',v:4,p:[[131,45],[147,43],[142,31],[129,33]]},
+ {id:'sea',n:'SE Asia',c:'as',v:3,p:[[92,20],[112,20],[110,2],[94,5]]},
+
+ {id:'idn',n:'Indonesia',c:'oc',v:3,p:[[95,4],[126,2],[130,-9],[97,-8]]},
+ {id:'aus',n:'Australia',c:'oc',v:3,p:[[113,-11],[153,-11],[150,-39],[115,-35]]},
+ {id:'nzl',n:'New Zealand',c:'oc',v:1,p:[[165,-33],[179,-36],[176,-48],[164,-45]]}
+];
+
+const ADJ={
+ ala:['nwt','fea'], nwt:['ala','que','wus'], grn:['que','ice'],
+ que:['nwt','grn','eus','wus'], wus:['nwt','que','eus','cam'],
+ eus:['wus','que','cam'], cam:['wus','eus','ven'],
+ ven:['cam','bra','per'], bra:['ven','per','arg','naf'], per:['ven','bra','arg'], arg:['per','bra'],
+ ice:['grn','bri','sca'], sca:['ice','bri','ceu','rus'], bri:['ice','sca','weu','ceu'],
+ weu:['bri','ceu','naf'], ceu:['bri','sca','weu','rus','mea'],
+ rus:['sca','ceu','mea','cas','sib'],
+ naf:['bra','weu','egy','con','eaf'], egy:['naf','eaf','mea'], con:['naf','eaf','saf'],
+ eaf:['naf','egy','con','saf','mea'], saf:['con','eaf'],
+ mea:['ceu','rus','egy','eaf','ind','cas'], ind:['mea','cas','chn','sea'],
+ cas:['rus','mea','ind','chn','sib'], chn:['cas','ind','sea','sib','fea'],
+ sib:['rus','cas','chn','fea'], fea:['sib','chn','jpn','ala'], jpn:['fea','chn'],
+ sea:['ind','chn','idn'], idn:['sea','aus'], aus:['idn','nzl'], nzl:['aus']
+};
+const LANDLOCKED=new Set(['cas']);
+Object.keys(ADJ).forEach(a=>ADJ[a].forEach(b=>{if(!ADJ[b].includes(a))ADJ[b].push(a)}));
+const TMAP={}; TERR.forEach(t=>TMAP[t.id]=t);
+
+const TECHS=[
+ {id:'doc',n:'Doctrine',d:'+10% combat strength per level.'},
+ {id:'log',n:'Logistics',d:'Mobilise more troops, cheaper.'},
+ {id:'inf',n:'Influence',d:'Diplomacy & propaganda bite harder. L3: total collapse causes revolt.'},
+ {id:'int',n:'Intelligence',d:'Stronger espionage. L3: satellite — permanent full vision.'},
+ {id:'ord',n:'Ordnance',d:'L1: naval invasion anywhere coastal. L3: nuclear strike.'}
+];
+/* Every price in the game is a fixed number. Nothing is scaled by tech, turn or
+   territory — what the switch says is what it costs, always. */
+const PRICE={
+  mobilise:8, consolidate:10, invade:10, diplomacy:15, propaganda:10,
+  espionage:15, protect:20, naval:25, nuke:60,
+  research:25, pact:20, alliance:35, tribute:25, callwar:20
+};
+const TCOST=[PRICE.research,PRICE.research,PRICE.research];
+const COL=['var(--p0)','var(--p1)','var(--p2)','var(--p3)','var(--p4)'];
+const RAW=['#38bdf8','#f0524a','#f5a524','#31c48d','#a78bfa'];
+const AI_NAMES=[['Red Bloc','aggressor'],['Gold Cartel','financier'],['Green Pact','diplomat'],['Violet Directorate','spymaster']];
+const DEFECT=80;                    // influence needed for a bloodless flip
+const FOOTHOLD=25;                  // influence above which support compounds instead of fading
+const COUP_STAB=25;                 // stability below which Intelligence 3 can seize a state outright
+const COUP_STAB_L2=12;              // Intelligence 2 can too, but only in near-total collapse
+const canCoupAt=(lv,st)=>(lv>=3&&st<COUP_STAB)||(lv>=2&&st<COUP_STAB_L2);
+const PACT_LEN=6;                   // turns a non-aggression pact runs before it lapses
+const PACT_COOLDOWN=3;              // turns before the same two powers may sign again
+// A power cannot shelter behind everyone at once — someone is always the odd one out.
+const pactCap=n=>Math.max(1,Math.floor((n-1)/2));
+const PACT_TRUST=45, ALLY_TRUST=62; // trust thresholds to sign
+const WAR_COST=10;                  // materiel spent launching an assault (= PRICE.invade)
+const CLIENT_COST=18;               // cost to take an unaligned region under protection
+let WIN_TERR=20;                    // scaled to player count at setup
+const winTarget=n=>[20,20,18,16,15][Math.min(n,4)];
+const TOTAL_WAR=32;                 // turn the peace collapses: no pacts, no dug-in defence
+const isTotalWar=()=>S.turn>=TOTAL_WAR;
+
+/* ============================ STATE ============================ */
+let S=null, sel=null, mode=null, pendingSrc=null, cfg={ai:2,diff:1};
+const DIFF=[{n:'Recruit',m:0.8,agg:0.7},{n:'Officer',m:1.0,agg:1.0},{n:'Warlord',m:1.4,agg:1.35}];
+
+function centroid(t){
+  const pts=t.p.map(q=>px(q[0],q[1]));
+  let x=0,y=0; pts.forEach(p=>{x+=p[0];y+=p[1]});
+  return [x/pts.length,y/pts.length];
+}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ri=(a,b)=>Math.floor(rnd(a,b+1));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ============================ SETUP ============================ */
+function newGame(){
+  S={turn:1,cur:0,acts:2,relActs:1,log:[],terr:{},players:[],revealed:new Set(),nukeCD:0,over:false,
+     trust:[],pacts:{},cool:{}};
+  const n=cfg.ai+1;
+  WIN_TERR=winTarget(n-1);
+  for(let i=0;i<n;i++){ S.trust.push(new Array(n).fill(50)); S.trust[i][i]=100; }
+  for(let i=0;i<n;i++){
+    S.players.push({
+      i, name: i===0?'You':AI_NAMES[i-1][0], persona: i===0?null:AI_NAMES[i-1][1],
+      color:RAW[i], credits:60, alive:true,
+      tech:{doc:0,log:0,inf:0,int:0,ord:0}
+    });
+    // each doctrine starts one step down its own road
+    const head={aggressor:'doc',financier:'log',diplomat:'inf',spymaster:'int'}[S.players[i].persona];
+    if(head) S.players[i].tech[head]=1;
+  }
+  TERR.forEach(t=>{ S.terr[t.id]={o:-1,tr:ri(2,4),st:60,inf:{},client:-1}; });
+
+  // clustered starts
+  const taken=new Set(); const seeds=['wus','chn','bra','weu','aus','rus'];
+  seeds.sort(()=>Math.random()-0.5);
+  for(let i=0;i<n;i++){
+    let seed = seeds.find(s=>!taken.has(s)&&ADJ[s].every(a=>!taken.has(a)))
+            || seeds.find(s=>!taken.has(s))
+            || TERR.map(t=>t.id).find(s=>!taken.has(s)&&ADJ[s].every(a=>!taken.has(a)))
+            || TERR.map(t=>t.id).find(s=>!taken.has(s));
+    if(!seed) break;
+    const cluster=[seed]; taken.add(seed);
+    while(cluster.length<5){
+      const opts=[];
+      cluster.forEach(c=>ADJ[c].forEach(a=>{if(!taken.has(a)&&!opts.includes(a))opts.push(a)}));
+      if(!opts.length)break;
+      const pick=opts[ri(0,opts.length-1)]; cluster.push(pick); taken.add(pick);
+    }
+    cluster.forEach((c,k)=>{ S.terr[c].o=i; S.terr[c].tr=k===0?8:ri(3,5); S.terr[c].st=78; });
+  }
+  sel=null;mode=null;
+  push(`<b>Turn 1.</b> ${n} powers. First to ${WIN_TERR} territories takes the world.`);
+  drawMap(); render();
+}
+
+/* ============================ HELPERS ============================ */
+const owned=p=>TERR.filter(t=>S.terr[t.id].o===p).map(t=>t.id);
+function income(p){
+  let inc=5;
+  owned(p).forEach(id=>{ inc+=TMAP[id].v*(S.terr[id].st/100); });
+  clientsOf(p).forEach(id=>{ inc+=TMAP[id].v*0.5*(S.terr[id].st/100); }); // tribute
+  Object.keys(CONTS).forEach(c=>{
+    const all=TERR.filter(t=>t.c===c);
+    if(all.every(t=>S.terr[t.id].o===p)) inc+=CONTS[c].bonus;
+  });
+  return Math.round(inc);
+}
+function visible(id){
+  const t=S.terr[id];
+  if(t.o===0)return true;
+  if(S.players[0].tech.int>=3)return true;
+  if(S.revealed.has(id))return true;
+  return ADJ[id].some(a=>S.terr[a].o===0);
+}
+function adjToMine(id,p){ return ADJ[id].some(a=>S.terr[a].o===p||S.terr[a].client===p); }
+
+/* ---- foreign relations ---- */
+const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+const pactOf=(a,b)=>(a===b?null:S.pacts[pk(a,b)]||null);
+const hasPact=(a,b)=>!!pactOf(a,b);
+const isAllied=(a,b)=>{const p=pactOf(a,b);return !!p&&p.type==='alliance'};
+function addTrust(a,b,v){
+  if(a===b)return;
+  S.trust[a][b]=clamp(S.trust[a][b]+v,0,100);
+  S.trust[b][a]=clamp(S.trust[b][a]+v,0,100);
+}
+const trust=(a,b)=>S.trust[a][b];
+const pactCount=p=>Object.keys(S.pacts).filter(k=>k.split('|').map(Number).includes(p)).length;
+const onCooldown=(a,b)=>(S.cool[pk(a,b)]||0)>S.turn;
+// Can these two sign at all right now? Capacity, cooldown and alliance-slot rules.
+function canSign(a,b,type){
+  if(a===b||!S.players[a].alive||!S.players[b].alive)return false;
+  const ex=pactOf(a,b);
+  if(type==='alliance') return !!ex&&ex.type==='pact';   // upgrading is always allowed
+  if(isTotalWar())return false;                          // but no new pacts once the peace breaks
+  if(ex)return false;
+  if(onCooldown(a,b))return false;
+  const cap=pactCap(S.players.filter(p=>p.alive).length);
+  return pactCount(a)<cap && pactCount(b)<cap;
+}
+// territories a player may not attack: pact/ally holdings, and their own clients
+function shielded(id,by){
+  const t=S.terr[id];
+  if(t.client===by)return true;
+  if(t.o>=0&&t.o!==by&&hasPact(by,t.o))return true;
+  return false;
+}
+function clientsOf(p){ return TERR.filter(t=>S.terr[t.id].client===p&&S.terr[t.id].o<0).map(t=>t.id); }
+// allied/client forces that can reinforce an attack on dst
+function supporters(p,dst){
+  const out=[];
+  ADJ[dst].forEach(a=>{
+    const t=S.terr[a];
+    if(t.o>=0&&t.o!==p&&isAllied(p,t.o)&&t.tr>=3) out.push({id:a,kind:'ally',power:t.o,tr:t.tr});
+    else if(t.client===p&&t.o<0&&t.tr>=3) out.push({id:a,kind:'client',power:-1,tr:t.tr});
+  });
+  return out;
+}
+function breakPact(a,b,reason){
+  const p=pactOf(a,b); if(!p)return;
+  delete S.pacts[pk(a,b)];
+  S.cool[pk(a,b)]=S.turn+PACT_COOLDOWN*2;
+  addTrust(a,b,-45);
+  S.players.forEach(o=>{ if(o.i!==a&&o.i!==b) addTrust(a,o.i,-12); }); // the world notices
+  if(a===0||b===0){
+    owned(a===0?0:b).forEach(id=>{ S.terr[id].st=clamp(S.terr[id].st-6,0,100); });
+  }
+  push(`<b>Pact broken</b> — ${S.players[a].name} and ${S.players[b].name}. ${reason||''} Trust collapses worldwide.`);
+}
+function push(html){ S.log.unshift(html); if(S.log.length>90)S.log.pop(); }
+// Prices are fixed. Logistics buys more troops per mobilisation, never a discount.
+function cost(p,base){ return base; }
+const troopsPerMobilise=p=>3+2*S.players[p].tech.log;
+
+/* ============================ MAP RENDER ============================ */
+function drawMap(){
+  const svg=document.getElementById('map');
+  let s='';
+  s+=`<defs><radialGradient id="og" cx="50%" cy="45%" r="75%">
+      <stop offset="0%" stop-color="#12203020"/><stop offset="100%" stop-color="#060b12"/>
+      </radialGradient></defs>`;
+  s+=`<rect width="${W}" height="${H}" fill="url(#og)"/>`;
+  for(let i=1;i<8;i++) s+=`<line x1="0" y1="${H*i/8}" x2="${W}" y2="${H*i/8}" stroke="#111c28" stroke-width="1"/>`;
+  for(let i=1;i<12;i++) s+=`<line x1="${W*i/12}" y1="0" x2="${W*i/12}" y2="${H}" stroke="#111c28" stroke-width="1"/>`;
+
+  // sea links (non-adjacent-looking connections)
+  const seaLinks=[['ala','fea'],['grn','ice'],['bra','naf'],['idn','aus'],['aus','nzl'],['jpn','fea'],['sea','idn'],['bri','ice']];
+  seaLinks.forEach(([a,b])=>{
+    const A=centroid(TMAP[a]),B=centroid(TMAP[b]);
+    s+=`<path class="link" d="M${A[0]},${A[1]} L${B[0]},${B[1]}"/>`;
+  });
+
+  TERR.forEach(t=>{
+    const d=t.p.map(q=>px(q[0],q[1]).map(v=>v.toFixed(1)).join(',')).join(' ');
+    s+=`<polygon class="terr" id="t_${t.id}" points="${d}"/>`;
+  });
+  TERR.forEach(t=>{
+    const c=centroid(t);
+    s+=`<text class="lbl" x="${c[0].toFixed(1)}" y="${(c[1]-4).toFixed(1)}">${t.n}</text>`;
+    s+=`<text class="cnt" id="c_${t.id}" x="${c[0].toFixed(1)}" y="${(c[1]+11).toFixed(1)}"></text>`;
+  });
+  svg.innerHTML=s;
+  TERR.forEach(t=>{
+    document.getElementById('t_'+t.id).addEventListener('click',()=>clickTerr(t.id));
+  });
+}
+
+function paint(){
+  TERR.forEach(t=>{
+    const st=S.terr[t.id], el=document.getElementById('t_'+t.id), cn=document.getElementById('c_'+t.id);
+    let fill = st.o<0 ? '#38465a' : RAW[st.o];
+    const bright = 0.45+0.55*(st.st/100);
+    el.setAttribute('fill',fill);
+    el.setAttribute('fill-opacity',(st.o<0?0.55:bright).toFixed(2));
+    // a client state keeps its own grey but wears its patron's border
+    if(st.o<0&&st.client>=0){
+      el.setAttribute('stroke',RAW[st.client]);
+      el.setAttribute('stroke-width','2.4');
+      el.setAttribute('stroke-dasharray','5 3');
+    }else{
+      el.setAttribute('stroke','#0a0f18');
+      el.setAttribute('stroke-width','1.2');
+      el.removeAttribute('stroke-dasharray');
+    }
+    el.classList.toggle('sel',sel===t.id);
+    el.classList.remove('target');
+    cn.textContent = visible(t.id)? st.tr : '?';
+    cn.setAttribute('fill', visible(t.id)?'#fff':'#7d8fa3');
+  });
+  if(mode){
+    validTargets().forEach(id=>document.getElementById('t_'+id).classList.add('target'));
+  }
+}
+
+/* ============================ TARGETING ============================ */
+// Which country you may click for the switch that is currently flipped on.
+const invadeSource=id=>ADJ[id].filter(s=>S.terr[s].o===0&&S.terr[s].tr>=2)
+                              .sort((a,b)=>S.terr[b].tr-S.terr[a].tr)[0]||null;
+const navalSource=()=>owned(0).filter(s=>!LANDLOCKED.has(s)&&S.terr[s].tr>=4)
+                              .sort((a,b)=>S.terr[b].tr-S.terr[a].tr)[0]||null;
+
+function validTargets(){
+  const me=0, all=TERR.map(t=>t.id);
+  const F=fn=>all.filter(fn);
+  switch(mode){
+    case 'mobilise':
+    case 'consolidate': return owned(me);
+    case 'invade':      return F(id=>S.terr[id].o!==me&&!shielded(id,me)&&invadeSource(id));
+    case 'naval':       return navalSource()
+                          ? F(id=>!LANDLOCKED.has(id)&&S.terr[id].o!==me&&!shielded(id,me)) : [];
+    case 'protect':     return F(id=>S.terr[id].o<0&&S.terr[id].client!==me&&adjToMine(id,me));
+    case 'diplo':       return F(id=>S.terr[id].o!==me&&adjToMine(id,me));
+    case 'prop':
+    case 'spy':
+    case 'nuke':        return F(id=>S.terr[id].o>=0&&S.terr[id].o!==me);
+    default:            return [];
+  }
+}
+function setMode(m,txt,src){
+  mode=m; pendingSrc=src||null;
+  const el=document.getElementById('mode');
+  el.classList.toggle('on',!!m);
+  document.getElementById('modeTxt').textContent=txt||'';
+  paint();
+}
+function clearMode(){ setMode(null); }
+document.addEventListener('keydown',e=>{if(e.key==='Escape')clearMode()});
+
+function clickTerr(id){
+  if(S.over||S.cur!==0)return;
+  // a valid click performs the flipped-on action; anything else just inspects,
+  // leaving the switch on so a mis-click never costs you the setup
+  if(mode&&validTargets().includes(id)){ doTargeted(id); return; }
+  sel=id; render();
+}
+
+/* ============================ COMBAT ============================ */
+function strength(p,id,attacking){
+  const pl=S.players[p], t=S.terr[id];
+  let m=1+0.10*pl.tech.doc;
+  // defender fortification + morale; entrenchment collapses once total war begins
+  if(!attacking) m*= (0.75+0.5*(t.st/100)) * (isTotalWar()?1.08:1.18);
+  return m;
+}
+function battle(atk,def,srcId,dstId,penalty){
+  const A=S.terr[srcId], D=S.terr[dstId];
+  let a=A.tr-1, d=D.tr;
+  const aS=strength(atk,srcId,true)*(penalty||1);
+  const dS=def<0?1.15:strength(def,dstId,false);
+  const a0=a,d0=d; let rounds=0;
+  while(a>0&&d>0&&rounds<4000){
+    rounds++;
+    if(Math.random()*aS >= Math.random()*dS) d--; else a--;
+  }
+  return {a0,d0,a,d,win:d<=0};
+}
+
+// Ask allies/clients bordering the target to join the assault, then fight.
+function beginInvade(srcId,dstId,naval){
+  const help=supporters(0,dstId);
+  if(!help.length) return resolveInvade(srcId,dstId,naval,null);
+  const c=document.getElementById('battleCard');
+  c.innerHTML=`
+   <h2>Call to arms</h2>
+   <p>Forces bordering <b>${TMAP[dstId].n}</b> could join your assault. Allies weigh the request against how much they trust you.</p>
+   ${help.map((h,i)=>{
+     const nm=h.kind==='ally'?S.players[h.power].name:'Client state of '+TMAP[h.id].n;
+     const tr=h.kind==='ally'?trust(0,h.power):80;
+     return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)">
+       <span>${nm} — ${TMAP[h.id].n}, ${h.tr} troops</span>
+       <b class="num" style="color:${tr>=55?'var(--good)':'var(--warn)'}">trust ${tr}</b></div>`;
+   }).join('')}
+   <div style="display:flex;gap:8px;margin-top:14px">
+     <button class="primary" style="flex:1" id="bAsk">Request support</button>
+     <button style="flex:1" id="bAlone">Attack alone</button>
+   </div>`;
+  document.getElementById('ovBattle').classList.remove('hide');
+  document.getElementById('bAlone').onclick=()=>{
+    document.getElementById('ovBattle').classList.add('hide');
+    resolveInvade(srcId,dstId,naval,null);
+  };
+  document.getElementById('bAsk').onclick=()=>{
+    document.getElementById('ovBattle').classList.add('hide');
+    const joined=[];
+    help.forEach(h=>{
+      if(h.kind==='client'){ joined.push(h); return; }
+      const tr=trust(0,h.power);
+      // trust is the odds; a refusal costs a little goodwill on both sides
+      if(Math.random()*100 < tr-10) joined.push(h);
+      else { addTrust(0,h.power,-3); push(`${S.players[h.power].name} declines to commit forces.`); }
+    });
+    resolveInvade(srcId,dstId,naval,joined.length?joined:null);
+  };
+}
+
+function resolveInvade(srcId,dstId,naval,joined){
+  const src=S.terr[srcId], dst=S.terr[dstId], def=dst.o;
+  const pen=naval?0.82:1;
+  // allied contingents fold into the attack; they take their share of the losses
+  let lent=0;
+  if(joined) joined.forEach(h=>{
+    const give=Math.max(1,Math.floor(S.terr[h.id].tr/3));
+    h.give=give; lent+=give; S.terr[h.id].tr-=give;
+    push(`${h.kind==='ally'?S.players[h.power].name:TMAP[h.id].n} commits <b>${give} troops</b>.`);
+  });
+  src.tr+=lent;
+  const r=battle(0,def,srcId,dstId,pen);
+  r.lent=lent;
+  const defName=def<0?'Neutral forces':S.players[def].name;
+  // surviving allied contingents march home; the rest of the survivors are yours
+  let returned=0;
+  if(joined&&r.a0>0) joined.forEach(h=>{
+    const back=Math.round(h.give*(r.a/r.a0));
+    if(back>0){ S.terr[h.id].tr+=back; returned+=back; }
+    if(h.kind==='ally') addTrust(0,h.power,r.win?7:3);
+  });
+  const mySurv=Math.max(0,r.a-returned);
+  if(r.win){
+    const move=Math.max(1,mySurv);
+    src.tr = src.tr - (r.a0 - r.a) - move - returned;
+    if(src.tr<1)src.tr=1;
+    dst.o=0; dst.tr=move; dst.st=42; dst.inf={}; dst.client=-1;
+    push(`<b>Captured ${TMAP[dstId].n}</b> from ${defName}. ${move} troops hold the ground.`);
+  }else{
+    src.tr = Math.max(1, src.tr - (r.a0 - r.a) - returned);
+    dst.tr = r.d;
+    push(`<b>Assault on ${TMAP[dstId].n} failed.</b> ${defName} holds with ${r.d}.`);
+  }
+  // attacking a rival's client state is remembered
+  if(dst.client>=0&&dst.client!==0) addTrust(0,dst.client,-18);
+  showBattle(srcId,dstId,r,naval,defName);
+  if(def>=0) addTrust(0,def,-10);
+  spend(0,naval?PRICE.naval:PRICE.invade);
+  useAction();
+}
+
+function showBattle(srcId,dstId,r,naval,defName){
+  const c=document.getElementById('battleCard');
+  c.innerHTML=`
+   <h2>${naval?'Amphibious assault':'Ground offensive'}</h2>
+   <div class="vs">
+     <div><div class="big" style="color:${RAW[0]}">${r.a0}</div><div style="font-size:10px;color:var(--faint)">${TMAP[srcId].n}</div></div>
+     <div class="mid">vs</div>
+     <div><div class="big" style="color:${S.terr[dstId].o===0?'#8ea0b5':RAW[Math.max(0,S.terr[dstId].o)]}">${r.d0}</div><div style="font-size:10px;color:var(--faint)">${TMAP[dstId].n}</div></div>
+   </div>
+   <div class="battle">
+     ${r.lent?`Allied contingents . +${r.lent} troops<br>`:''}
+     Attacker losses .... ${r.a0-r.a}<br>
+     Defender losses .... ${r.d0-r.d}<br>
+     ${naval?'Amphibious penalty  -18% strength<br>':''}
+     Doctrine bonus ..... +${(10*S.players[0].tech.doc)}%<br>
+     <span style="color:${r.win?'var(--good)':'var(--warn)'}">${r.win?'TERRITORY TAKEN':'ASSAULT REPULSED — '+defName+' holds'}</span>
+   </div>
+   <button class="primary" style="width:100%" onclick="document.getElementById('ovBattle').classList.add('hide')">Continue</button>`;
+  document.getElementById('ovBattle').classList.remove('hide');
+}
+
+/* ============================ PLAYER ACTIONS ============================ */
+function spend(p,c){ S.players[p].credits-=c; }
+function useAction(){
+  S.acts--; clearMode(); checkWin();
+  if(S.over)return;
+  render();
+  if(S.acts<=0) setTimeout(endTurn,450);
+}
+
+function doTargeted(id){
+  const me=S.players[0], t=S.terr[id];
+  if(mode==='mobilise'){ clearMode(); actMobilise(id); return; }
+  if(mode==='consolidate'){ clearMode(); actConsolidate(id); return; }
+  if(mode==='invade'){
+    const src=invadeSource(id);                      // strongest bordering force leads the assault
+    if(!src)return;
+    clearMode(); beginInvade(src,id,false); return;
+  }
+  if(mode==='naval'){
+    const src=navalSource();
+    if(!src)return;
+    clearMode(); beginInvade(src,id,true); return;
+  }
+  if(mode==='protect'){
+    spend(0,PRICE.protect);
+    t.client=0; t.st=clamp(t.st+10,0,100);
+    push(`<b>${TMAP[id].n} accepts your protection.</b> It stays independent, pays tribute, and will answer a call to arms.`);
+    useAction(); return;
+  }
+  if(mode==='diplo'){
+    spend(0,PRICE.diplomacy);
+    const gain=Math.round((20+8*me.tech.inf)*(t.o<0?1.5:1));
+    t.inf[0]=(t.inf[0]||0)+gain;
+    push(`Diplomatic mission to <b>${TMAP[id].n}</b>: influence ${Math.round(t.inf[0])}/${DEFECT}.`);
+    if(t.inf[0]>=DEFECT) defect(id,0);
+    useAction(); return;
+  }
+  if(mode==='prop'){
+    spend(0,PRICE.propaganda);
+    const hit=13+6*me.tech.inf;
+    t.st=clamp(t.st-hit,0,100);
+    let extra='';
+    if(t.st<28&&t.tr>1&&Math.random()<0.55){ const d=ri(1,2+me.tech.inf); t.tr=Math.max(1,t.tr-d); extra=` ${d} troops desert.`; }
+    if(me.tech.inf>=3&&t.st<=0){ t.o=-1; t.inf={}; t.st=35; extra=' <b>The government collapses — the region goes independent.</b>'; }
+    push(`Propaganda floods <b>${TMAP[id].n}</b>: stability ${Math.round(t.st)}%.${extra}`);
+    useAction(); return;
+  }
+  if(mode==='spy'){
+    spend(0,PRICE.espionage);
+    S.revealed.add(id); ADJ[id].forEach(a=>S.revealed.add(a));
+    const lv=me.tech.int;
+    t.st=clamp(t.st-(6+3*lv),0,100);   // agents in place erode the regime as they work
+    let msg=`Agents active in <b>${TMAP[id].n}</b> — ${t.tr} troops, ${Math.round(t.st)}% stability. Region and its borders revealed.`;
+    if(lv>=1){ const k=Math.min(t.tr-1,ri(1,1+lv)); if(k>0){t.tr-=k; msg+=` Sabotage destroys ${k}.`;} }
+    if(lv>=2){ const steal=Math.min(S.players[t.o].credits,8+6*lv); S.players[t.o].credits-=steal; me.credits+=steal; msg+=` ₡${steal} siphoned.`; }
+    if(canCoupAt(lv,t.st)){
+      push(msg);
+      push(`<b>COUP IN ${TMAP[id].n.toUpperCase()}.</b> Your assets in a collapsing regime seize the state.`);
+      defect(id,0); useAction(); return;
+    }
+    push(msg); useAction(); return;
+  }
+  if(mode==='nuke'){
+    spend(0,PRICE.nuke); S.nukeCD=5;
+    const lost=Math.round(t.tr*0.7); t.tr=Math.max(1,t.tr-lost); t.st=8;
+    owned(0).forEach(o=>{ S.terr[o].st=clamp(S.terr[o].st-8,0,100); });
+    S.players.forEach(p=>{ if(p.i!==0) p.grudge=(p.grudge||0)+3; });
+    push(`<b>NUCLEAR STRIKE — ${TMAP[id].n}.</b> ${lost} destroyed. World opinion turns; your own regions destabilise.`);
+    useAction(); return;
+  }
+}
+
+function defect(id,to){
+  const t=S.terr[id], from=t.o;
+  t.o=to; t.tr=Math.max(1,Math.floor(t.tr/2)); t.st=70; t.inf={};
+  push(`<b>${TMAP[id].n} defects</b> to ${S.players[to].name} without a shot fired.`);
+}
+
+function actMobilise(id){
+  if(S.players[0].credits<PRICE.mobilise)return;
+  spend(0,PRICE.mobilise);
+  const n=troopsPerMobilise(0);
+  S.terr[id].tr+=n;
+  S.terr[id].st=clamp(S.terr[id].st+4,0,100);
+  push(`Mobilised <b>${n} troops</b> in ${TMAP[id].n}.`);
+  useAction();
+}
+function actConsolidate(id){
+  if(S.players[0].credits<PRICE.consolidate)return;
+  spend(0,PRICE.consolidate);
+  S.terr[id].st=clamp(S.terr[id].st+22,0,100);
+  Object.keys(S.terr[id].inf).forEach(k=>{ if(+k!==0) S.terr[id].inf[k]=Math.max(0,S.terr[id].inf[k]-40); });
+  push(`Civil programme in <b>${TMAP[id].n}</b>: stability ${Math.round(S.terr[id].st)}%, foreign influence purged.`);
+  useAction();
+}
+function research(tid){
+  const p=S.players[0], lv=p.tech[tid];
+  if(lv>=3||p.credits<PRICE.research)return;
+  spend(0,PRICE.research); p.tech[tid]=lv+1;
+  push(`Research: <b>${TECHS.find(t=>t.id===tid).n} ${lv+1}</b> complete.`);
+  useAction();
+}
+
+/* ============================ TURN CYCLE ============================ */
+function endTurn(){
+  if(S.over)return;
+  clearMode();
+  S.cur++;
+  if(S.cur>=S.players.length){ upkeep(); S.cur=0; S.turn++; S.revealed.clear(); }
+  while(S.cur<S.players.length&&!S.players[S.cur].alive) S.cur++;
+  if(S.cur>=S.players.length){ upkeep(); S.cur=0; S.turn++; S.revealed.clear(); }
+  S.acts=2; S.relActs=1;
+  if(S.nukeCD>0&&S.cur===0)S.nukeCD--;
+  render();
+  if(S.cur!==0) setTimeout(aiTurn,600);
+}
+
+function upkeep(){
+  const warBoost=isTotalWar()?1.3:1;  // war economy — armies for the final push
+  S.players.forEach(p=>{ if(p.alive) p.credits+=Math.round(income(p.i)*warBoost*(p.i===0?1:DIFF[cfg.diff].m)); });
+  if(S.turn===TOTAL_WAR){
+    // shallow pacts void; a true alliance is the one thing that survives
+    let kept=0;
+    Object.keys(S.pacts).forEach(k=>{
+      if(S.pacts[k].type==='alliance'){ S.pacts[k].until=999; kept++; }
+      else { S.cool[k]=999; delete S.pacts[k]; }
+    });
+    push(`<b>TOTAL WAR.</b> Non-aggression pacts are void and no new ones can be signed. ${kept?`${kept} standing alliance${kept===1?'':'s'} hold${kept===1?'s':''}.`:'No alliance survives.'} Entrenchment no longer saves anyone.`);
+  }
+  // pacts lapse; trust drifts slowly back to neutral
+  Object.keys(S.pacts).forEach(k=>{
+    const [a,b]=k.split('|').map(Number), p=S.pacts[k];
+    if(!S.players[a].alive||!S.players[b].alive){ delete S.pacts[k]; return; }
+    if(S.turn>=p.until){
+      delete S.pacts[k];
+      S.cool[k]=S.turn+PACT_COOLDOWN;
+      push(`The ${p.type==='alliance'?'alliance':'pact'} between ${S.players[a].name} and ${S.players[b].name} <b>lapses</b>.`);
+    }else addTrust(a,b,p.type==='alliance'?3:2);
+  });
+  S.players.forEach(a=>S.players.forEach(b=>{
+    if(a.i>=b.i)return;
+    const t=S.trust[a.i][b.i];
+    if(t<50&&!hasPact(a.i,b.i)) addTrust(a.i,b.i,1);
+  }));
+  TERR.forEach(t=>{
+    const st=S.terr[t.id];
+    if(st.o>=0) st.st=clamp(st.st+3,0,100);
+    // influence: a foothold compounds, a weak position fades
+    let best=null,bv=0;
+    Object.keys(st.inf).forEach(k=>{
+      const p=+k, has=S.players[p]&&S.players[p].alive;
+      const foothold = has && st.inf[k]>=FOOTHOLD && adjToMine(t.id,p);
+      st.inf[k]=clamp(st.inf[k]+(foothold?3:-4),0,DEFECT+20);
+      if(p!==st.o&&has&&st.inf[k]>bv){bv=st.inf[k];best=p}
+    });
+    if(best!==null&&bv>=DEFECT) defect(t.id,best);
+    // revolt
+    if(st.o>=0&&st.st<18&&Math.random()<(18-st.st)/100){
+      push(`<b>${t.n} revolts</b> against ${S.players[st.o].name} and declares independence.`);
+      st.o=-1; st.st=45; st.inf={};
+    }
+  });
+  S.players.forEach(p=>{
+    if(p.alive&&owned(p.i).length===0){ p.alive=false; push(`<b>${p.name} eliminated.</b>`); }
+  });
+  checkWin();
+}
+
+function checkWin(){
+  const alive=S.players.filter(p=>p.alive);
+  const leader=S.players.find(p=>p.alive&&owned(p.i).length>=WIN_TERR);
+  if(leader) return gameOver(leader.i);
+  if(alive.length===1) return gameOver(alive[0].i);
+  if(S.turn>50){
+    const best=alive.sort((a,b)=>owned(b.i).length-owned(a.i).length)[0];
+    return gameOver(best.i,true);
+  }
+}
+function gameOver(winner,timeout){
+  S.over=true;
+  const win=winner===0;
+  const rows=S.players.map(p=>`<tr><td><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${p.name}</td>
+    <td class="n">${owned(p.i).length}</td><td class="n">${p.credits}</td>
+    <td class="n">${Object.values(p.tech).reduce((a,b)=>a+b,0)}</td></tr>`).join('');
+  document.getElementById('endCard').innerHTML=`
+    <h1 style="color:${win?'var(--good)':'var(--warn)'}">${win?'WORLD DOMINION':'DEFEAT'}</h1>
+    <p>${timeout?'Fifty turns elapsed. ':''}<b>${S.players[winner].name}</b> ${win?'hold':'holds'} ${owned(winner).length} of 33 territories after ${S.turn} turns.</p>
+    <table><tr><th>Power</th><th style="text-align:right">Terr.</th><th style="text-align:right">₡</th><th style="text-align:right">Tech</th></tr>${rows}</table>
+    <button class="primary" style="width:100%;padding:10px" onclick="location.reload()">New campaign</button>`;
+  document.getElementById('ovEnd').classList.remove('hide');
+  render();
+}
+
+/* ============================ AI ============================ */
+function aiTurn(){
+  if(S.over)return;
+  const p=S.players[S.cur];
+  if(!p.alive){ endTurn(); return; }
+  aiRelations(p);
+  aiAct(p);
+  setTimeout(()=>{ if(!S.over){ aiAct(p); setTimeout(()=>{ if(!S.over) endTurn(); },500);} },500);
+}
+
+// One free statecraft move per turn, scored separately from the two real actions.
+function aiRelations(p){
+  if(S.over||!p.alive)return;
+  const me=p.i, per=p.persona, moves=[];
+  S.players.forEach(o=>{
+    if(o.i===me||!o.alive)return;
+    const ex=pactOf(me,o.i), tr=trust(me,o.i);
+    const mine=owned(me).length, theirs=owned(o.i).length;
+    if(!ex&&p.credits>=20&&tr>=PACT_TRUST&&canSign(me,o.i,'pact')){
+      let w=18+Math.max(0,theirs-mine)*5;
+      if(per==='diplomat')w*=1.8; if(per==='aggressor')w*=0.35;
+      moves.push({w:w*(0.6+Math.random()*0.8),f:()=>{
+        p.credits-=20;
+        if(willSign(me,o.i,'pact')){
+          S.pacts[pk(me,o.i)]={type:'pact',since:S.turn,until:S.turn+PACT_LEN};
+          addTrust(me,o.i,8);
+          push(`<b>${p.name} and ${o.name} sign a non-aggression pact.</b>`);
+        }else push(`${o.name} rebuffs ${p.name}'s pact offer.`);
+      }});
+    }
+    if(ex&&ex.type==='pact'&&p.credits>=35&&tr>=ALLY_TRUST-6){
+      let w=34; if(per==='diplomat')w*=1.8; if(per==='aggressor')w*=0.5;
+      moves.push({w:w*(0.6+Math.random()*0.8),f:()=>{
+        p.credits-=35;
+        if(willSign(me,o.i,'alliance')){
+          ex.type='alliance'; ex.until=S.turn+PACT_LEN; addTrust(me,o.i,12);
+          push(`<b>${p.name} and ${o.name} form a military alliance.</b>`);
+        }else push(`${o.name} declines a full alliance with ${p.name}.`);
+      }});
+    }
+    // buy goodwill when just short of a threshold
+    if(p.credits>=45&&tr<ALLY_TRUST&&tr>15&&per!=='aggressor'){
+      const nearly = (!ex&&tr>=PACT_TRUST-16)||(ex&&ex.type==='pact'&&tr>=ALLY_TRUST-18);
+      moves.push({w:(nearly?26:9)*(0.6+Math.random()*0.8),f:()=>{
+        p.credits-=PRICE.tribute; o.credits+=PRICE.tribute; addTrust(me,o.i,14);
+        push(`${p.name} sends ₡25 in aid to ${o.name}.`);
+      }});
+    }
+  });
+  if(moves.length){ moves.sort((a,b)=>b.w-a.w); moves[0].f(); }
+}
+
+function aiAct(p){
+  if(S.over)return;
+  const me=p.i, mine=owned(me), agg=DIFF[cfg.diff].agg;
+  const per=p.persona;
+  const moves=[];
+
+  // research
+  TECHS.forEach(t=>{
+    const lv=p.tech[t.id]; if(lv>=3)return;
+    if(p.credits<PRICE.research+16)return;
+    let w=18;
+    if(per==='aggressor'&&(t.id==='doc'||t.id==='log'))w=42;
+    if(per==='financier'&&(t.id==='log'||t.id==='ord'))w=38;
+    if(per==='diplomat'&&t.id==='inf')w=48;
+    // the spymaster rushes to Intelligence 2 (where coups unlock), then goes back to expanding
+    if(per==='spymaster'&&t.id==='int')w=lv<2?90:30;
+    moves.push({w:w*(0.7+Math.random()*0.6),f:()=>{
+      p.credits-=PRICE.research; p.tech[t.id]=lv+1;
+      push(`${p.name} completes <b>${t.n} ${lv+1}</b>.`);
+    }});
+  });
+
+  // invasions
+  mine.forEach(src=>{
+    const S1=S.terr[src]; if(S1.tr<3)return;
+    ADJ[src].forEach(dst=>{
+      const D=S.terr[dst]; if(D.o===me)return;
+      if(D.client===me)return;                       // never attack your own client
+      if(p.credits<WAR_COST)return;                  // no materiel, no offensive
+      const pact=D.o>=0?pactOf(me,D.o):null;
+      // a pact is normally binding; an easy prize and thin trust tempt a betrayal
+      const leader = D.o>=0 && owned(D.o).length>=WIN_TERR-4;
+      const tempted = pact && S1.tr>D.tr*2.0 && (trust(me,D.o)<55||leader) &&
+                      Math.random() < (leader?0.45:(p.persona==='aggressor'?0.30:0.10));
+      if(pact&&!tempted)return;
+      const ratio=(S1.tr-1)/Math.max(1,D.tr*(D.o<0?0.9:1.25));
+      if(ratio<1.05)return;
+      let w=(ratio*26)*agg;
+      if(D.o===0) w*=1+0.35*(p.grudge||0)/3;
+      if(D.o<0) w*=1.15;
+      // the closer someone is to winning, the more everyone wants a piece of them
+      if(D.o>=0&&D.o!==me){
+        const lead=owned(D.o).length;
+        if(lead>=WIN_TERR-5) w*=1+1.0*((lead-(WIN_TERR-5))/5);
+      }
+      if(D.client>=0&&D.client!==me) w*=0.6;         // poking a patron has a price
+      if(pact) w*=0.5;
+      w*=TMAP[dst].v/3;
+      if(per==='aggressor')w*=1.05;
+      if(per==='diplomat')w*=0.85;
+      moves.push({w:w*(0.75+Math.random()*0.5),f:()=>{
+        p.credits-=WAR_COST;
+        if(pact) breakPact(me,D.o,`${p.name} struck without warning.`);
+        if(D.client>=0&&D.client!==me) addTrust(me,D.client,-18);
+        // allies and clients on the border pitch in
+        let lent=0; const helped=[];
+        supporters(me,dst).forEach(h=>{
+          if(h.kind==='ally'&&Math.random()*100>=trust(h.power,me)-10)return;
+          const give=Math.max(1,Math.floor(S.terr[h.id].tr/3));
+          S.terr[h.id].tr-=give; lent+=give; helped.push({h,give});
+        });
+        S1.tr+=lent;
+        const defOwner=D.o;
+        const r=battle(me,D.o,src,dst,1);
+        let back=0;
+        helped.forEach(({h,give})=>{
+          const rt=Math.round(give*(r.a/Math.max(1,r.a0)));
+          if(rt>0){S.terr[h.id].tr+=rt;back+=rt}
+          if(h.kind==='ally')addTrust(me,h.power,r.win?7:3);
+        });
+        r.a=Math.max(0,r.a-back);
+        const defName=D.o<0?'neutral forces':S.players[D.o].name;
+        if(lent)push(`${p.name} attacks ${TMAP[dst].n} with <b>${lent} allied troops</b>.`);
+        if(r.win){
+          const move=Math.max(1,r.a);
+          S1.tr=Math.max(1,S1.tr-(r.a0-r.a)-move-back);
+          D.o=me;D.tr=move;D.st=42;D.inf={};D.client=-1;
+          push(`${p.name} seizes <b>${TMAP[dst].n}</b> from ${defName}.`);
+        }else{
+          S1.tr=Math.max(1,S1.tr-(r.a0-r.a)-back); D.tr=r.d;
+          push(`${p.name}'s attack on ${TMAP[dst].n} is repulsed.`);
+        }
+        if(defOwner>=0) addTrust(me,defOwner,-10);
+      }});
+    });
+  });
+
+  // mobilise on threatened front
+  mine.forEach(id=>{
+    const t=S.terr[id];
+    const threat=ADJ[id].filter(a=>S.terr[a].o!==me).reduce((s,a)=>s+S.terr[a].tr,0);
+    if(!threat)return;
+    if(p.credits<PRICE.mobilise)return;
+    const w=clamp((threat-t.tr)*7,2,60);
+    moves.push({w:w*(0.8+Math.random()*0.5),f:()=>{
+      p.credits-=PRICE.mobilise; const n=troopsPerMobilise(me); t.tr+=n;
+      push(`${p.name} reinforces ${TMAP[id].n}.`);
+    }});
+  });
+
+  // client states — buy an unaligned buffer instead of conquering it
+  if(p.credits>=PRICE.protect+10){
+    TERR.filter(t=>S.terr[t.id].o<0&&S.terr[t.id].client!==me&&adjToMine(t.id,me)).forEach(t=>{
+      const st=S.terr[t.id];
+      let w=(14+TMAP[t.id].v*3)*(st.tr>6?1.5:0.8);   // cheaper than storming a strong garrison
+      if(per==='financier')w*=1.9; if(per==='diplomat')w*=1.5; if(per==='aggressor')w*=0.4;
+      moves.push({w:w*(0.6+Math.random()*0.7),f:()=>{
+        p.credits-=PRICE.protect; st.client=me; st.st=clamp(st.st+10,0,100);
+        push(`<b>${t.n} enters ${p.name}'s sphere</b> as a client state.`);
+      }});
+    });
+  }
+
+  // diplomacy
+  if(p.credits>=PRICE.diplomacy){
+    TERR.filter(t=>S.terr[t.id].o!==me&&adjToMine(t.id,me)).forEach(t=>{
+      const st=S.terr[t.id];
+      const cur=st.inf[me]||0;
+      // most valuable when it is about to tip, or when it buys a foothold that will compound
+      let w=(st.o<0?34:16)+cur*0.7;
+      if(cur+ (20+8*p.tech.inf) >= DEFECT) w*=2.2;
+      if(per==='diplomat')w*=1.8;
+      if(per==='aggressor')w*=0.5;
+      moves.push({w:w*(0.7+Math.random()*0.6),f:()=>{
+        p.credits-=PRICE.diplomacy; st.inf[me]=cur+Math.round((20+8*p.tech.inf)*(st.o<0?1.5:1));
+        push(`${p.name} courts <b>${t.n}</b>.`);
+        if(st.inf[me]>=DEFECT)defect(t.id,me);
+      }});
+    });
+  }
+
+  // propaganda / espionage vs strongest rival neighbour
+  if(p.credits>=Math.min(PRICE.propaganda,PRICE.espionage)){
+    TERR.filter(t=>S.terr[t.id].o>=0&&S.terr[t.id].o!==me&&adjToMine(t.id,me)).forEach(t=>{
+      const st=S.terr[t.id];
+      // a spymaster with coup capability softens a target up first, on purpose
+      const setupCoup = p.tech.int>=2 && !canCoupAt(p.tech.int,st.st) &&
+                        st.st < (p.tech.int>=3?COUP_STAB:COUP_STAB_L2)+22;
+      let wp=(st.st/100)*18*(per==='diplomat'?1.3:1);
+      if(setupCoup) wp=70+TMAP[t.id].v*5;
+      if(p.credits>=PRICE.propaganda) moves.push({w:wp*(0.6+Math.random()*0.7),f:()=>{
+        p.credits-=PRICE.propaganda; st.st=clamp(st.st-(13+6*p.tech.inf),0,100);
+        if(st.o>=0)addTrust(me,st.o,-4);
+        push(`${p.name} runs a propaganda campaign in <b>${t.n}</b>.`);
+      }});
+      const canCoup = canCoupAt(p.tech.int, st.st-(6+3*p.tech.int));
+      let ws=13*(per==='spymaster'?1.6:1)*(1+p.tech.int*0.4);
+      if(canCoup) ws=90+TMAP[t.id].v*8;
+      if(p.credits>=PRICE.espionage) moves.push({w:ws*(0.6+Math.random()*0.7),f:()=>{
+        p.credits-=PRICE.espionage;
+        if(st.o>=0)addTrust(me,st.o,-6);
+        st.st=clamp(st.st-(6+3*p.tech.int),0,100);
+        if(canCoupAt(p.tech.int,st.st)){   // the infiltration itself may tip it over
+          push(`<b>${p.name} engineers a coup in ${t.n}.</b>`);
+          defect(t.id,me); return;
+        }
+        const k=Math.min(st.tr-1,ri(1,1+p.tech.int));
+        if(k>0)st.tr-=k;
+        if(p.tech.int>=2){ const s=Math.min(S.players[st.o].credits,8+6*p.tech.int); S.players[st.o].credits-=s; p.credits+=s; }
+        push(`${p.name}'s agents strike <b>${t.n}</b>.`);
+      }});
+    });
+  }
+
+  if(!moves.length){ push(`${p.name} holds position.`); render(); return; }
+  moves.sort((a,b)=>b.w-a.w);
+  moves[0].f();
+  render();
+}
+
+/* ============================ RELATIONS ============================ */
+// How willing is AI `b` to sign with `a`? Trust, persona, and cold self-interest.
+function willSign(a,b,type){
+  const p=S.players[b], tr=trust(b,a);
+  const need = type==='alliance'?ALLY_TRUST:PACT_TRUST;
+  if(tr<need||!canSign(a,b,type)) return false;
+  const mine=owned(a).length, theirs=owned(b).length;
+  let odds=(tr-need)/(100-need);
+  if(p.persona==='diplomat') odds+=0.30;
+  if(p.persona==='aggressor') odds-=0.30;
+  if(p.persona==='spymaster') odds-=0.10;
+  if(mine>theirs*1.6) odds-=0.25;              // won't shelter a runaway leader
+  if(theirs>mine*1.6) odds+=0.15;              // happy to fence in a weakling
+  if(mine>=WIN_TERR-3) odds-=0.45;             // nobody helps the near-winner
+  return Math.random()<clamp(odds,0.03,0.94);
+}
+
+// Relations use their own once-per-turn allowance — statecraft shouldn't cost you the war.
+function useRel(){ S.relActs--; render(); closeRel(); if(!S.over&&S.relActs<=0&&S.acts>0) openRel.last=0; }
+
+function proposePact(b,type){
+  const price=type==='alliance'?PRICE.alliance:PRICE.pact, me=S.players[0];
+  if(me.credits<price||S.relActs<=0)return;
+  spend(0,price);
+  if(willSign(0,b,type)){
+    S.pacts[pk(0,b)]={type,since:S.turn,until:S.turn+PACT_LEN};
+    addTrust(0,b,type==='alliance'?12:8);
+    push(`<b>${type==='alliance'?'Military alliance':'Non-aggression pact'} signed</b> with ${S.players[b].name}, ${PACT_LEN} turns.`);
+  }else{
+    addTrust(0,b,-2);
+    push(`${S.players[b].name} rejects your ${type==='alliance'?'offer of alliance':'proposed pact'}.`);
+  }
+  useRel(); openRel();
+}
+function sendTribute(b){
+  if(S.players[0].credits<PRICE.tribute||S.relActs<=0)return;
+  spend(0,PRICE.tribute); S.players[b].credits+=PRICE.tribute; addTrust(0,b,14);
+  push(`₡25 sent to ${S.players[b].name}. Trust now ${trust(0,b)}.`);
+  useRel(); openRel();
+}
+function callToWar(b,target){
+  if(S.players[0].credits<PRICE.callwar||S.relActs<=0)return;
+  spend(0,PRICE.callwar);
+  const p=S.players[b];
+  if(Math.random()*100 < trust(b,0)-15){
+    p.grudge=(p.grudge||0)+4; addTrust(0,b,4);
+    push(`<b>${p.name} joins your war</b> against ${S.players[target].name}.`);
+  }else{
+    addTrust(0,b,-4);
+    push(`${p.name} refuses to be drawn into war with ${S.players[target].name}.`);
+  }
+  useRel(); openRel();
+}
+const closeRel=()=>document.getElementById('ovRel').classList.add('hide');
+
+function openRel(){
+  const me=S.players[0];
+  const rivals=S.players.filter(p=>p.i!==0&&p.alive);
+  const body=rivals.map(p=>{
+    const tr=trust(0,p.i), pact=pactOf(0,p.i);
+    const others=rivals.filter(o=>o.i!==p.i);
+    const status = pact
+      ? `<b style="color:var(--good)">${pact.type==='alliance'?'ALLIED':'PACT'}</b> · lapses turn ${pact.until}`
+      : `<span style="color:var(--faint)">no agreement</span>`;
+    const R = S.relActs>0 && S.cur===0 && !S.over;
+    const capped = !pact && !canSign(0,p.i,'pact');
+    const canPact = !pact && me.credits>=PRICE.pact && R && !capped;
+    const canAlly = pact && pact.type==='pact' && me.credits>=PRICE.alliance && R;
+    return `<div style="border:1px solid var(--line);border-radius:5px;padding:11px;margin-bottom:9px">
+      <div class="row" style="margin-bottom:5px">
+        <b style="color:${p.color};font-size:13px">${p.name}</b>
+        <span class="num" style="color:var(--ink)">${owned(p.i).length} terr.</span></div>
+      <div style="font-size:10px;margin-bottom:6px">${status} · <span style="color:var(--faint)">${p.persona}</span>${
+        capped?` · <span style="color:var(--p2)">${onCooldown(0,p.i)?'recently lapsed — cannot re-sign yet':'agreement slots full ('+pactCap(S.players.filter(x=>x.alive).length)+' max)'}</span>`:''}</div>
+      <div class="row"><span>Trust</span><b class="num">${tr}</b></div>
+      <div class="bar" style="margin-bottom:9px"><i style="width:${tr}%;background:${tr>=ALLY_TRUST?'var(--good)':tr>=PACT_TRUST?'var(--p2)':'var(--warn)'}"></i></div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <button data-a="pact" data-p="${p.i}" ${canPact?'':'disabled'}>Propose pact ₡${PRICE.pact}</button>
+        <button data-a="ally" data-p="${p.i}" ${canAlly?'':'disabled'}>Upgrade to alliance ₡${PRICE.alliance}</button>
+        <button data-a="trib" data-p="${p.i}" ${me.credits>=PRICE.tribute&&R?'':'disabled'}>Send tribute ₡${PRICE.tribute}</button>
+        ${pact?`<button class="danger" data-a="break" data-p="${p.i}">Tear up the pact</button>`:''}
+        ${(pact&&pact.type==='alliance'&&others.length)?others.map(o=>
+          `<button data-a="war" data-p="${p.i}" data-t="${o.i}" ${me.credits>=PRICE.callwar&&R?'':'disabled'}>Call to war vs ${o.name} ₡${PRICE.callwar}</button>`).join(''):''}
+      </div></div>`;
+  }).join('');
+  document.getElementById('relCard').innerHTML=`
+    <h2>Foreign relations <span class="num" style="font-size:12px;color:${S.relActs>0?'var(--good)':'var(--faint)'}">
+      · ${S.relActs} diplomatic action${S.relActs===1?'':'s'} left this turn</span></h2>
+    <p>Trust is currency. It buys you pacts, allied troops, and the freedom to fight on one front instead of three — and it is spent every time you attack, spy on, or lie to someone. Statecraft here is <b>free</b>: it does not use your two turn actions.</p>
+    ${body||'<p>No rivals remain.</p>'}
+    <div class="hint" style="margin:10px 0 14px">A pact bars you both from attacking. Breaking one costs 45 trust with them, 12 with everyone else, and 6% stability at home.</div>
+    <button class="primary" style="width:100%" id="bRelClose">Close</button>`;
+  document.getElementById('ovRel').classList.remove('hide');
+  document.getElementById('bRelClose').onclick=closeRel;
+  document.querySelectorAll('#relCard button[data-a]').forEach(btn=>{
+    btn.onclick=()=>{
+      const t=+btn.dataset.p, a=btn.dataset.a;
+      if(a==='pact')proposePact(t,'pact');
+      else if(a==='ally')proposePact(t,'alliance');
+      else if(a==='trib')sendTribute(t);
+      else if(a==='war')callToWar(t,+btn.dataset.t);
+      else if(a==='break'){ breakPact(0,t,'You repudiated it.'); render(); openRel(); }
+    };
+  });
+}
+
+/* ============================ UI RENDER ============================ */
+function render(){
+  if(!S)return;
+  const me=S.players[0];
+  document.getElementById('hTurn').textContent=S.turn;
+  document.getElementById('hCred').textContent='₡'+Math.round(me.credits);
+  document.getElementById('hInc').textContent='+'+income(0);
+  document.getElementById('hTerr').textContent=owned(0).length+'/33';
+  document.getElementById('hPips').innerHTML=[0,1].map(i=>`<div class="pip ${S.cur===0&&i<S.acts?'on':''}"></div>`).join('');
+  document.getElementById('bEnd').disabled=(S.cur!==0||S.over);
+  document.getElementById('bEnd').textContent=S.cur===0?'End turn':`${S.players[S.cur].name} thinking…`;
+
+  document.getElementById('players').innerHTML=S.players.map(p=>{
+    const pact=p.i===0?null:pactOf(0,p.i);
+    const mark=pact?(pact.type==='alliance'?' ⚔':' ✓'):'';
+    const tip=pact?(pact.type==='alliance'?'Allied':'Non-aggression pact'):'';
+    return `<div class="pl ${S.cur===p.i?'turn':''} ${p.alive?'':'dead'}" style="color:${p.color}" title="${tip}">
+      <span class="dot" style="background:${p.color}"></span>
+      <span style="color:var(--ink)">${p.name}${mark}</span>
+      <span class="num" style="color:var(--dim)">${owned(p.i).length}</span>
+    </div>`}).join('');
+
+  renderInfo(); renderActs(); renderTech();
+  document.getElementById('log').innerHTML=S.log.map(l=>`<div>${l}</div>`).join('');
+  paint();
+}
+
+function renderInfo(){
+  const el=document.getElementById('pInfo');
+  if(!sel){ el.innerHTML=`<h3>Region</h3><div class="hint">Select a territory on the map.<br><br>Two actions per turn. Force is only one of them.</div>`; return; }
+  const t=TMAP[sel], st=S.terr[sel];
+  let ownerName = st.o<0?'Unaligned':S.players[st.o].name;
+  if(st.o<0&&st.client>=0) ownerName = `Unaligned · client of ${S.players[st.client].name}`;
+  const pact = st.o>0?pactOf(0,st.o):null;
+  const shieldNote = shielded(sel,0)
+    ? `<div class="hint" style="color:var(--p2);margin-top:6px">${st.client===0?'Your client state — you cannot attack it.':'Protected by your '+(pact&&pact.type==='alliance'?'alliance':'pact')+'. Tear it up in Relations to attack.'}</div>`
+    : '';
+  const col = st.o<0?'#4a5766':RAW[st.o];
+  const vis=visible(sel);
+  const myInf=Math.round(st.inf[0]||0);
+  el.innerHTML=`
+   <div class="tname"><span class="dot" style="background:${col}"></span>${t.n}</div>
+   <div class="sub">${ownerName} · ${CONTS[t.c].name} · value ${t.v}</div>
+   <div class="rows">
+     <div class="row"><span>Garrison</span><b class="num">${vis?st.tr:'unknown'}</b></div>
+     <div class="row"><span>Stability</span><b class="num">${vis?Math.round(st.st)+'%':'—'}</b></div>
+     <div class="bar"><i style="width:${vis?st.st:0}%;background:${st.st<30?'var(--warn)':'var(--good)'}"></i></div>
+     ${st.o!==0?`<div class="row" style="margin-top:4px"><span>Your influence</span><b class="num">${myInf}/${DEFECT}</b></div>
+     <div class="bar"><i style="width:${Math.min(100,myInf/DEFECT*100)}%;background:var(--p0)"></i></div>
+     <div class="hint" style="margin-top:3px">${myInf>=DEFECT?'Defecting.':myInf>=FOOTHOLD?'Foothold established — support now grows +3/turn.':'Below '+FOOTHOLD+' influence, support fades −4/turn.'}</div>`:''}
+   </div>${shieldNote}`;
+}
+
+/* One switch per action, always in the same place, always the same price.
+   Flip a switch, then click a country. That is the whole interface. */
+const ACTIONS=[
+  {k:'mobilise', n:'Mobilise',     p:'mobilise',    hint:'Add troops to one of your countries', pick:'Click one of your countries to reinforce it'},
+  {k:'consolidate',n:'Consolidate',p:'consolidate', hint:'Raise stability, purge foreign influence', pick:'Click one of your countries to stabilise it'},
+  {k:'invade',   n:'Invade',       p:'invade',      hint:'Attack a bordering country', pick:'Click a country bordering your territory'},
+  {k:'diplo',    n:'Diplomacy',    p:'diplomacy',   hint:'Build influence — at 80 they defect to you', pick:'Click a bordering country to court'},
+  {k:'prop',     n:'Propaganda',   p:'propaganda',  hint:'Crush a rival country’s stability', pick:'Click a rival country to destabilise'},
+  {k:'spy',      n:'Espionage',    p:'espionage',   hint:'Reveal, sabotage, steal — and stage coups', pick:'Click a rival country to infiltrate',
+                 label:()=>{
+                   const lv=S.players[0].tech.int;
+                   const ready=sel&&S.terr[sel]&&S.terr[sel].o>=0&&S.terr[sel].o!==0
+                               &&canCoupAt(lv,S.terr[sel].st-(6+3*lv));
+                   return ready?'Espionage — coup ready':'Espionage';
+                 }},
+  {k:'protect',  n:'Offer protection',p:'protect',  hint:'Make an unaligned country your client', pick:'Click an unaligned bordering country'},
+  {k:'naval',    n:'Naval invasion',p:'naval',      hint:'Strike any coast, ignoring borders', pick:'Click any coastal country', tech:['ord',1]},
+  {k:'nuke',     n:'Nuclear strike',p:'nuke',       hint:'Devastate a country. The world remembers.', pick:'Click a rival country', tech:['ord',3]}
+];
+
+// Is this action usable at all right now (ignoring which country is clicked)?
+function actionReady(a){
+  const me=S.players[0];
+  if(S.cur!==0||S.over||S.acts<=0)return false;
+  if(me.credits<PRICE[a.p])return false;
+  if(a.tech&&me.tech[a.tech[0]]<a.tech[1])return false;
+  if(a.k==='nuke'&&S.nukeCD>0)return false;
+  if(a.k==='invade')return owned(0).some(s=>S.terr[s].tr>=2&&ADJ[s].some(t=>S.terr[t].o!==0&&!shielded(t,0)));
+  if(a.k==='naval')return owned(0).some(s=>!LANDLOCKED.has(s)&&S.terr[s].tr>=4);
+  const m=mode; mode=a.k;                       // probe target list without side effects
+  const n=validTargets().length; mode=m;
+  return n>0;
+}
+
+function renderActs(){
+  const el=document.getElementById('pActs'), me=S.players[0];
+  if(S.cur!==0||S.over){ el.innerHTML=`<div class="hint">Waiting for ${S.over?'the campaign to reset':'rival powers'}…</div>`; return; }
+  el.innerHTML=ACTIONS.map(a=>{
+    const locked=a.tech&&me.tech[a.tech[0]]<a.tech[1];
+    const ok=actionReady(a);
+    const on=mode===a.k;
+    const price=locked?`${TECHS.find(t=>t.id===a.tech[0]).n} ${a.tech[1]}`
+              :(a.k==='nuke'&&S.nukeCD>0?`reload ${S.nukeCD}`:`₡${PRICE[a.p]}`);
+    return `<div class="arow ${on?'on':''} ${ok?'':'off'} ${locked?'locked':''}" data-k="${a.k}">
+      <div class="sw"></div>
+      <div class="nm">${a.label?a.label():a.n}${on?`<i>${a.pick}</i>`:''}</div>
+      <div class="pr">${price}</div>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.arow').forEach(row=>{
+    row.onclick=()=>{
+      if(row.classList.contains('off'))return;
+      const k=row.dataset.k;
+      if(mode===k){ clearMode(); render(); return; }
+      const a=ACTIONS.find(x=>x.k===k);
+      setMode(k,a.pick);
+      render();
+    };
+  });
+}
+
+function renderTech(){
+  const el=document.getElementById('pTech'), me=S.players[0];
+  el.innerHTML=TECHS.map(t=>{
+    const lv=me.tech[t.id], max=lv>=3;
+    const can=S.cur===0&&!S.over&&S.acts>0&&!max&&me.credits>=PRICE.research;
+    return `<div class="tk" title="${t.d}">
+      <span class="nm">${t.n}</span>
+      <span class="lv">${[0,1,2].map(i=>`<i class="${i<lv?'on':''}"></i>`).join('')}</span>
+      <button data-t="${t.id}" ${can?'':'disabled'}>${max?'MAX':'₡'+PRICE.research}</button>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('button[data-t]').forEach(b=>b.onclick=()=>research(b.dataset.t));
+}
+
+/* ============================ MENUS ============================ */
+function buildSetup(){
+  const a=document.getElementById('optAI'), d=document.getElementById('optDiff');
+  a.innerHTML=[1,2,3,4].map(n=>`<button data-n="${n}" class="${cfg.ai===n?'on':''}">${n} rival${n>1?'s':''}</button>`).join('');
+  d.innerHTML=DIFF.map((x,i)=>`<button data-d="${i}" class="${cfg.diff===i?'on':''}">${x.n}</button>`).join('');
+  a.querySelectorAll('button').forEach(b=>b.onclick=()=>{cfg.ai=+b.dataset.n;buildSetup()});
+  d.querySelectorAll('button').forEach(b=>b.onclick=()=>{cfg.diff=+b.dataset.d;buildSetup()});
+  document.getElementById('winN').textContent=winTarget(cfg.ai);
+}
+document.getElementById('bStart').onclick=()=>{
+  document.getElementById('ovSetup').classList.add('hide'); newGame();
+};
+document.getElementById('bEnd').onclick=endTurn;
+document.getElementById('bRel').onclick=()=>{ if(S&&!S.over) openRel(); };
+document.getElementById('bHelp').onclick=()=>{
+  document.getElementById('helpCard').innerHTML=`
+   <h2>How it works</h2>
+   <p><b>Flip a switch, then click a country.</b> That is the entire interface. Every price is fixed and never changes — not with your tech, not with the turn, not with the target.</p>
+   <p>You get <b>two actions per turn</b>. That constraint is the whole game — every action you spend attacking is one you didn't spend on influence, intelligence or research.</p>
+   <table>
+    <tr><th>Switch</th><th>Cost</th><th>What it does</th></tr>
+    <tr><td>Mobilise</td><td class="n">₡${PRICE.mobilise}</td><td>Add troops to one of your countries.</td></tr>
+    <tr><td>Consolidate</td><td class="n">₡${PRICE.consolidate}</td><td>Raise stability and purge foreign influence at home.</td></tr>
+    <tr><td>Invade</td><td class="n">₡${PRICE.invade}</td><td>Attack a bordering country. Your strongest bordering force leads it automatically. Defenders get a fortification and morale bonus.</td></tr>
+    <tr><td>Diplomacy</td><td class="n">₡${PRICE.diplomacy}</td><td>Build influence in a bordering country. At ${DEFECT} it <b>defects to you intact</b> — no war.</td></tr>
+    <tr><td>Propaganda</td><td class="n">₡${PRICE.propaganda}</td><td>Crush a rival country's stability. Low stability cuts their income and defence, and causes desertion or revolt.</td></tr>
+    <tr><td>Espionage</td><td class="n">₡${PRICE.espionage}</td><td>Reveal a country and its borders, sabotage troops, steal credits — and at Intelligence 2+, stage a <b>coup</b> in a collapsing state.</td></tr>
+    <tr><td>Offer protection</td><td class="n">₡${PRICE.protect}</td><td>Make an unaligned country your <b>client state</b>. It stays independent, pays tribute, and joins your battles — but doesn't count toward victory.</td></tr>
+    <tr><td>Naval invasion</td><td class="n">₡${PRICE.naval}</td><td>Strike any coast, ignoring borders. Needs Ordnance 1.</td></tr>
+    <tr><td>Nuclear strike</td><td class="n">₡${PRICE.nuke}</td><td>Devastate a country. Needs Ordnance 3. The world remembers.</td></tr>
+    <tr><td>Research</td><td class="n">₡${PRICE.research}</td><td>One flat price per level, five tracks, three levels each.</td></tr>
+   </table>
+   <h2 style="margin-top:6px">Relations</h2>
+   <p>Every power holds a <b>trust</b> score toward you, 0–100. Attacking, spying on and destabilising them burns it; tribute, honoured pacts and shared battles build it.</p>
+   <table>
+    <tr><th>Agreement</th><th>Cost</th><th>What it does</th></tr>
+    <tr><td>Non-aggression pact</td><td class="n">₡${PRICE.pact}</td><td>Needs trust ${PACT_TRUST}+. Neither side can attack the other for ${PACT_LEN} turns.</td></tr>
+    <tr><td>Military alliance</td><td class="n">₡${PRICE.alliance}</td><td>Needs an existing pact and trust ${ALLY_TRUST}+. Unlocks <b>call to arms</b> and <b>call to war</b>.</td></tr>
+    <tr><td>Tribute</td><td class="n">₡${PRICE.tribute}</td><td>Buy goodwill outright: +14 trust.</td></tr>
+    <tr><td>Call to war</td><td class="n">₡${PRICE.callwar}</td><td>Push an ally into treating another power as its priority enemy.</td></tr>
+    <tr><td>Call to arms</td><td class="n">free</td><td>When you invade, allies and clients bordering the target can commit a third of their garrison. Trust sets the odds they say yes.</td></tr>
+    <tr><td>Breaking a pact</td><td class="n">free</td><td>But: −45 trust with them, −12 with everyone else, −6% stability at home. Nobody signs with a known oathbreaker.</td></tr>
+   </table>
+   <p>Diplomacy has its <b>own free action</b> each turn, so statecraft never costs you the war.</p>
+   <p>Nobody shelters a runaway leader: once you near the victory threshold, AI powers stop signing with you and start signing with each other.</p>
+   <p><b>Fog of war:</b> you only see garrisons next to your own borders — until Intelligence 3 gives you satellites.</p>
+   <p><b>Winning:</b> hold the victory threshold in territories (${WIN_TERR} in this game), or be the last power standing. Turn 50 ends it on points.</p>
+   <p class="hint">Original concept inspired by World Domination 2 (YoudaGames, 2007). All code, map and systems here are original.</p>
+   <button class="primary" style="width:100%" onclick="document.getElementById('ovHelp').classList.add('hide')">Back</button>`;
+  document.getElementById('ovHelp').classList.remove('hide');
+};
+buildSetup();
+</script>
+</body>
+</html>
